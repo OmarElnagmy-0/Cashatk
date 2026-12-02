@@ -3,6 +3,7 @@ package com.example.cashatk.data
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 
@@ -10,10 +11,19 @@ import androidx.room.Update
 interface TransactionDao {
 
     @Insert
-    suspend fun insertTransaction(transaction: Transaction)
+    suspend fun insertTransaction(transaction: Transaction): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertScheduledTransaction(transaction: Transaction): Long
+
+    @Query("SELECT * FROM transactions WHERE scheduleId = :scheduleId AND scheduledDay = :day LIMIT 1")
+    suspend fun getScheduledTransaction(scheduleId: Int, day: String): Transaction?
 
     @Query("SELECT * FROM transactions ORDER BY date DESC")
     suspend fun getAllTransactions(): List<Transaction>
+
+    @Query("SELECT * FROM transactions WHERE date >= :startMillis AND date < :endMillis ORDER BY date DESC")
+    suspend fun getTransactionsInRange(startMillis: Long, endMillis: Long): List<Transaction>
 
     @Query("SELECT * FROM transactions WHERE categoryId = :categoryId")
     suspend fun getTransactionsForCategory(categoryId: Int): List<Transaction>

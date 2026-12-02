@@ -9,6 +9,11 @@ import androidx.room.Update
 @Dao
 interface CategoryDao {
 
+    @Query("""SELECT EXISTS(SELECT 1 FROM transactions WHERE categoryId=:id)
+        OR EXISTS(SELECT 1 FROM budgets WHERE categoryId=:id)
+        OR EXISTS(SELECT 1 FROM recurring_schedules WHERE categoryId=:id)""")
+    suspend fun inUse(id:Int): Boolean
+
     @Insert
     suspend fun insertCategory(category: Category)
 
