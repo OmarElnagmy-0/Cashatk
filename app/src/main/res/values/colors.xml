@@ -4,21 +4,21 @@
     <color name="white">#FFFFFFFF</color>
 
     <!-- Brand / Primary Palette -->
-    <color name="teal_primary">#FF438883</color>
-    <color name="teal_dark">#FF2F7E79</color>
-    <color name="teal_light">#FF5BA09A</color>
-    <color name="mint_background">#FFEEF6F5</color>
+    <color name="teal_primary">#FFA83518</color>
+    <color name="teal_dark">#FF792B1A</color>
+    <color name="teal_light">#FFD05331</color>
+    <color name="mint_background">#FFF7DFCF</color>
 
     <!-- Surfaces & Borders -->
-    <color name="background_light">#FFFFFFFF</color>
+    <color name="background_light">#FFFAF9F4</color>
     <color name="surface_card">#FFFFFFFF</color>
     <color name="surface_item">#FFFBFBFB</color>
     <color name="input_border">#FFDDDDDD</color>
     <color name="divider_gray">#FFE5E5E5</color>
 
     <!-- Text Colors -->
-    <color name="text_primary">#FF222222</color>
-    <color name="text_secondary">#FF666666</color>
+    <color name="text_primary">#FF242820</color>
+    <color name="text_secondary">#FF64635B</color>
     <color name="text_hint">#FF999999</color>
 
     <!-- Semantic / Status Colors -->

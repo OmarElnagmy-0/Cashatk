@@ -4,7 +4,7 @@
     <!-- Onboarding -->
     <string name="onboarding_title">Spend Smarter\nSave More</string>
     <string name="get_started">Get Started</string>
-    <string name="how_can_we_call_you">How Can\nWe Call\nYou?</string>
+    <string name="how_can_we_call_you">What should we call you?</string>
     <string name="first_name">First Name</string>
     <string name="last_name">Last Name</string>
     <string name="continue_btn">Continue</string>
@@ -17,6 +17,18 @@
     <string name="total_expenses">Total Expenses</string>
     <string name="transactions_history">Transactions History</string>
     <string name="see_all">See all</string>
+    <string name="net_cash_flow">Net cash flow</string>
+    <string name="cash_summary">Income EGP %1$s · Expenses EGP %2$s</string>
+    <string name="egp_amount">EGP %1$s</string>
+    <string name="previous_month">Previus month</string>
+    <string name="next_month">Next month</string>
+    <string name="income">Income</string>
+    <string name="expense">Expense</string>
+    <string name="add_income">Add income</string>
+    <string name="budgets">Budgets</string>
+    <string name="goals">Goals</string>
+    <string name="transaction_added_success">Transaction added</string>
+    <string name="recurring_label">Recurring entry (manual reminder)</string>
 
     <!-- Navigation -->
     <string name="nav_home">Home</string>
@@ -77,11 +89,11 @@
 
     <!-- Data & Privacy -->
     <string name="data_privacy_title">Data &amp; Privacy</string>
-    <string name="data_privacy_badge">100% Local &amp; Private</string>
+    <string name="data_privacy_badge">Offline by default</string>
     <string name="data_privacy_heading">Your Financial Privacy First</string>
-    <string name="data_privacy_description">All your financial data, categories, and profile preferences are stored locally on your device. Cashatk does not upload or share your personal information with any external server.</string>
+    <string name="data_privacy_description">Your ledger stays on this device. Optional DeepSeek replies send your question and monthly summaries, including category and goal names, to DeepSeek.</string>
     <string name="data_privacy_bullet_1_title">Offline By Design</string>
-    <string name="data_privacy_bullet_1_desc">No cloud servers, no account registration required. Your wallet works anywhere, anytime.</string>
+    <string name="data_privacy_bullet_1_desc">Your wallet and local Pip answers work offline. Cloud answers require your own API key.</string>
     <string name="data_privacy_bullet_2_title">Local &amp; Private Storage</string>
     <string name="data_privacy_bullet_2_desc">Transactions are stored in a private SQLite Room database accessible only by this application.</string>
     <string name="data_privacy_bullet_3_title">Zero Analytics &amp; Tracking</string>
@@ -103,6 +115,7 @@
     <string name="category_deleted_success">Category deleted</string>
     <string name="category_delete_failed">Failed to delete category</string>
     <string name="delete_category_confirm">Are you sure you want to delete \"%1$s\"?</string>
+    <string name="category_in_use">This category has transactions. Edit those entries before deleting the category.</string>
     <string name="cancel_btn">Cancel</string>
     <string name="delete_btn">Delete</string>
     <string name="edit_category_subtitle">Update the icon or category name</string>
