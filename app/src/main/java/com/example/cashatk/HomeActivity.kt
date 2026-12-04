@@ -59,7 +59,6 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        println("resume refresh=$refresh")
         refresh++
     }
 }

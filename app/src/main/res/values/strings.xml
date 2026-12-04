@@ -20,7 +20,7 @@
     <string name="net_cash_flow">Net cash flow</string>
     <string name="cash_summary">Income EGP %1$s · Expenses EGP %2$s</string>
     <string name="egp_amount">EGP %1$s</string>
-    <string name="previous_month">Previus month</string>
+    <string name="previous_month">Previous month</string>
     <string name="next_month">Next month</string>
     <string name="income">Income</string>
     <string name="expense">Expense</string>
