@@ -1,0 +1,5 @@
+todo before submission
+- test sms import on a real phone (emulator has no sms)
+- check pip arabic replies
+- profile photo picker on android 13
+- rebuild apk after last fixes
