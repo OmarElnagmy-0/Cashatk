@@ -2,8 +2,9 @@ package com.example.cashatk
 
 import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -35,9 +36,10 @@ class SplashActivity : AppCompatActivity() {
 
         prefs = PreferenceHelper(this)
 
-        Handler(Looper.getMainLooper()).postDelayed({
+        lifecycleScope.launch {
+            delay(600)
             routeUser()
-        }, 1200)
+        }
     }
 
     private fun routeUser() {
