@@ -1,21 +1,22 @@
-# Cashatk
+# Cashatk for Android
 
-**Cashatk** is a simple, local-first Android application for tracking personal daily expenses. All user data, categories, and transactions are stored locally on the device without requiring any internet connection or cloud account.
+Cashatk 2.2 uses Kotlin, Jetpack Compose and Room. Home, Transactions, Analytics, Planning and Profile share a bottom navigation bar. The main finance screens and category picker use Compose. Onboarding, the profile editor and device lock use Android XML layouts.
 
-## Phase 1 Screens
+Use the floating + button to record an expense or income, scan a receipt or import a statement. Tap an entry to edit it. Under Planning, manage budgets, savings goals and automatic entries. Repeats support every 1 to 365 days, weeks, months or years with an optional end date. A daily worker and an app-open check record due entries. Earlier transactions marked recurring need a schedule before automatic posting starts.
 
-1. **Splash Screen** – Displays the Cashatk brand logo on launch before routing the user.
-2. **Onboarding (Welcome)** – Introduces the app (*"Spend Smarter, Save More"*) with a Get Started button.
-3. **Onboarding (User Name)** – Prompts the user for their First Name and Last Name for local personalization.
-4. **Home** – Greets the user, displays Total Expenses, and lists recent Transactions History.
-5. **Add Expense** – Allows logging a new expense by selecting a category, adding a description, entering an amount, and picking a date.
-6. **Profile** – Lets the user upload a profile picture and access **Categories** (add, edit, and delete categories), **Login and Security** (enable or disable App Lock using the phone's fingerprint, face unlock, or screen lock), and **Data & Privacy** (local storage information).
+## Import
 
-## Phase 2 Screens
+- Take a photo or choose an image or PDF. The on-device ML Kit model recognizes Latin text. PDFs use up to five pages. Review the total or switch to individual items. Check tax, discounts, dates and suggested categories before saving.
+- Use CSV or the first XLSX worksheet with Date, Description, Amount and Type columns. Prefer YYYY-MM-DD. Type can be expense or income. Without Type, negative amounts are expenses and positive amounts are income. Debit and Credit columns can replace Amount. Duplicate checks compare the date, transaction type, amount and trimmed description.
+- In Profile, add the exact bank sender ID and grant incoming SMS permission if available. Only new, recognized EGP messages from enabled senders create entries. Debits and credits go to Other with no description. Check imported transactions against your bank records. Removing a sender stops future imports.
 
-1. **Statistics** – Visualizes spending trends over Day, Week, Month, and Year alongside Top Spending breakdowns.
-2. **Transaction Details** – Displays full receipt-style details (category, description, amount, date, and time) for any selected transaction.
-3. **Wallet** – Provides an overview of total expenses and the complete list of all recorded transactions.
+## Pip
+
+Try “I spent 250 EGP on groceries yesterday” to preview a transaction and confirm it. Undo is available in the chat. Pip answers locally in English and Arabic. Optional DeepSeek replies require your own key, kept in memory while the dialog is open unless you choose Remember on this device. That option encrypts the key using Android Keystore. Use Forget saved key to remove it. The question, monthly totals, previous spending and category and goal summaries go to DeepSeek. API fees may apply. Failed requests fall back to local rules.
+
+## Build
+
+With Android SDK 36 configured, run `./gradlew :app:assembleDebug :app:testDebugUnitTest`. The output is `app/build/outputs/apk/debug/app-debug.apk`. Room schema version 4 includes migrations from versions 2 and 3.
 
 ## Team 40 (IS — Year 4)
 
