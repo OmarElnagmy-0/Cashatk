@@ -4,13 +4,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.style.TextOverflow
 import com.example.cashatk.data.*
 import java.text.DateFormat
 import java.util.Date
@@ -40,12 +42,15 @@ fun Ledger(book: Book, page: Int, ar: Boolean, date: Long, edit: (Any) -> Unit) 
                 }
                 EntryRow(name, "${money(spent)} / ${money(budget.limitPiastres)}",
                     "${money(kotlin.math.abs(left))} $status", left < 0) { edit(budget) }
-                LinearProgressIndicator(progress = { (spent.toFloat() / budget.limitPiastres).coerceIn(0f,1f) },
-                    modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(progress = {
+                    if (budget.limitPiastres <= 0L) 0f else
+                        (spent.toFloat() / budget.limitPiastres).coerceIn(0f, 1f)
+                }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)),
+                    color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
             book.spending.filterKeys { it !in book.limits }.forEach { (name, amount) ->
-                val category = book.categories.first { it.name == name }
-                EntryRow(name, money(amount), if (ar) "+ حد" else "+ Limit") {
+                val category = book.categories.firstOrNull { it.name == name }
+                if (category != null) EntryRow(name, money(amount), if (ar) "+ حد" else "+ Limit") {
                     edit(Budget(categoryId = category.id, month = book.month, limitPiastres = 0))
                 }
             }
@@ -61,9 +66,11 @@ fun Ledger(book: Book, page: Int, ar: Boolean, date: Long, edit: (Any) -> Unit) 
                 var expanded by remember(goal.id) { mutableStateOf(false) }
                 var historyCount by remember(goal.id) { mutableIntStateOf(20) }
                 val saved = book.saved(goal)
-                val percent = saved * 100 / goal.targetPiastres
+                val percent = if (goal.targetPiastres <= 0) 0L else
+                    (saved * 100 / goal.targetPiastres).coerceIn(0, 100)
                 EntryRow(goal.name, "${money(saved)} / ${money(goal.targetPiastres)}", "$percent%") { edit(goal) }
-                LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(progress = { percent / 100f },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)))
                 Row {
                     TextButton({ edit(Contribution(goalId = goal.id, amountPiastres = 0, date = date)) },
                         enabled = saved < goal.targetPiastres) { Text(if (ar) "+ مساهمة" else "+ Contribute") }
@@ -124,11 +131,12 @@ fun Ledger(book: Book, page: Int, ar: Boolean, date: Long, edit: (Any) -> Unit) 
                 val category = book.category(row.categoryId)
                 val expense = row.type == "expense"
                 val detail = format.format(Date(row.date)) + (if (row.recurring) "  ↻" else "")
-                Row(verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
                 book.categories.find { it.id==row.categoryId }?.let { CategoryMark(it) }
                 Spacer(Modifier.width(8.dp))
                 EntryRow(row.description ?: category, if (row.description == null) detail else "$category · $detail",
-                    (if (expense) "−" else "+") + money(row.piastres), expense, positive = !expense) { edit(row) }
+                    (if (expense) "−" else "+") + money(row.piastres), expense,
+                    positive = !expense, modifier = Modifier.weight(1f)) { edit(row) }
                 }
             }
             if (page != 0 && shown.size > visibleCount) TextButton(onClick = { visibleCount += 30 }, modifier = Modifier.fillMaxWidth()) {
@@ -139,13 +147,18 @@ fun Ledger(book: Book, page: Int, ar: Boolean, date: Long, edit: (Any) -> Unit) 
 }
 
 @Composable
-private fun EntryRow(title: String, detail: String, amount: String, warning: Boolean = false, positive: Boolean = false, click: () -> Unit) {
-    Row(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = click).padding(vertical = 10.dp, horizontal = 4.dp),
+private fun EntryRow(title: String, detail: String, amount: String, warning: Boolean = false,
+                     positive: Boolean = false, modifier: Modifier = Modifier, click: () -> Unit) {
+    Row(modifier.fillMaxWidth().animateContentSize().clickable(role = Role.Button, onClick = click)
+        .padding(vertical = 10.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        FitAmount(amount, Modifier.fillMaxWidth(.42f), 16, when { warning -> MaterialTheme.colorScheme.error; positive -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.onSurface })
+        Spacer(Modifier.width(6.dp))
+        FitAmount(amount, Modifier.widthIn(min = 70.dp, max = 128.dp), 16,
+            when { warning -> MaterialTheme.colorScheme.error; positive -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.onSurface })
     }
 }
