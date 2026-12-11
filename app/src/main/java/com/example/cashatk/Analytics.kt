@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -50,6 +51,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -415,7 +420,16 @@ private fun TrendChart(data: AnalyticsData, ar: Boolean, income:Boolean, window:
     val high = max(1L, max(current.maxOrNull() ?: 0L, previous.maxOrNull() ?: 0L)).toFloat()
     val primary = palette.primary
     val secondary = palette.tertiary.takeIf { it != Color.Unspecified } ?: palette.secondary
-    Canvas(Modifier.fillMaxWidth().height(170.dp).pointerInput(data.span, current, previous) {
+    Canvas(Modifier.fillMaxWidth().height(170.dp)
+        .semantics {
+            contentDescription = if (ar) "اتجاه الفترة الحالية مقارنة بالسابقة، النقطة ${chosen + 1}"
+                else "Current versus previous trend, point ${chosen + 1}"
+            onClick(label = if (ar) "النقطة التالية" else "Next point") {
+                chosen = (chosen + 1) % current.size
+                true
+            }
+        }
+        .pointerInput(data.span, current, previous) {
         detectTapGestures { point ->
             chosen = (point.x / size.width * current.size).toInt().coerceIn(0, current.size - 1)
         }
@@ -469,7 +483,15 @@ private fun DonutChart(categories: List<Pair<String, Long>>, spent: Long, ar: Bo
     val reveal by animateFloatAsState(if (entered) 1f else 0f, tween(650), label = "spending mix")
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(Modifier.size(196.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(196.dp).pointerInput(categories) {
+            Canvas(Modifier.size(196.dp)
+                .semantics {
+                    contentDescription = "${categories[selected].first}: ${money(categories[selected].second)} EGP"
+                    onClick(label = if (ar) "الفئة التالية" else "Next category") {
+                        selected = (selected + 1) % categories.size
+                        true
+                    }
+                }
+                .pointerInput(categories) {
                 detectTapGestures { point ->
                     val dx = point.x - size.width / 2f
                     val dy = point.y - size.height / 2f
@@ -507,11 +529,13 @@ private fun DonutChart(categories: List<Pair<String, Long>>, spent: Long, ar: Bo
         }
     }
     categories.forEachIndexed { index, (name, value) ->
-        Row(Modifier.fillMaxWidth().clickable { selected = index }.padding(vertical = 5.dp),
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { selected = index }
+            .padding(vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Canvas(Modifier.size(11.dp)) { drawCircle(colors[index % colors.size]) }
             Text(name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${money(value)} · ${(value * 100.0 / spent).roundToInt()}%", style = MaterialTheme.typography.bodySmall)
+            FitAmount("${money(value)} · ${(value * 100.0 / spent).roundToInt()}%",
+                modifier = Modifier.widthIn(min = 90.dp, max = 155.dp), size = 13)
         }
     }
 }
