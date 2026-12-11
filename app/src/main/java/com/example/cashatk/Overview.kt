@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -122,7 +123,7 @@ fun Overview(book: Book, ar: Boolean, reports: Boolean) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(if (ar) "صافي التدفق النقدي" else "NET CASH FLOW", style = MaterialTheme.typography.labelLarge,
                             color = palette.onPrimaryContainer)
-                        FitAmount(money(net), size = 34,
+                        FitAmount(money(net), modifier = Modifier.fillMaxWidth(), size = 34,
                             color = if (net < 0) palette.error else palette.onPrimaryContainer)
                         Text("EGP · " + book.month, style = MaterialTheme.typography.bodySmall, color = palette.onPrimaryContainer)
                         Spacer(Modifier.height(9.dp))
@@ -168,7 +169,7 @@ fun Overview(book: Book, ar: Boolean, reports: Boolean) {
                 categorySpend.forEach { (name, amount) ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text(name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(money(amount), fontWeight = FontWeight.SemiBold)
+                        FitAmount(money(amount), modifier = Modifier.widthIn(min = 70.dp, max = 140.dp), size = 16)
                     }
                     LinearProgressIndicator(
                         progress = { if (book.spent == 0L) 0f else (amount.toFloat() / book.spent).coerceIn(0f, 1f) },
@@ -190,9 +191,10 @@ fun Overview(book: Book, ar: Boolean, reports: Boolean) {
                     val left = limit - spent
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text(name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${money(abs(left))} ${if (left < 0) if (ar) "زيادة" else "over" else if (ar) "متبقي" else "left"}",
+                        FitAmount("${money(abs(left))} ${if (left < 0) if (ar) "زيادة" else "over" else if (ar) "متبقي" else "left"}",
+                            modifier = Modifier.widthIn(min = 82.dp, max = 145.dp), size = 14,
                             color = if (left < 0) palette.error else palette.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall)
+                        )
                     }
                     LinearProgressIndicator(
                         progress = { if (limit <= 0L) 0f else (spent.toFloat() / limit).coerceIn(0f, 1f) },
@@ -222,8 +224,8 @@ fun Overview(book: Book, ar: Boolean, reports: Boolean) {
                         color = palette.primary,
                         trackColor = palette.surfaceVariant
                     )
-                    Text("${money(saved)} / ${money(goal.targetPiastres)}", color = palette.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall)
+                    FitAmount("${money(saved)} / ${money(goal.targetPiastres)}",
+                        modifier = Modifier.fillMaxWidth(), size = 14, color = palette.onSurfaceVariant)
                     Spacer(Modifier.height(7.dp))
                 }
             }
@@ -284,7 +286,8 @@ private fun EmptyOverview(message: String) {
 private fun Metric(label: String, value: Long, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-        FitAmount(money(value), size = 19, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        FitAmount(money(value), modifier = Modifier.fillMaxWidth(), size = 19,
+            color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 
@@ -315,7 +318,7 @@ private fun ReportRow(label: String, value: String) {
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium)
-        Text(value, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+        FitAmount(value, modifier = Modifier.widthIn(min = 70.dp, max = 150.dp), size = 14)
     }
 }
 
@@ -328,13 +331,17 @@ private fun CashChart(changes: List<Long>, bars: Boolean, ar: Boolean) {
     }
     val values = if (bars) changes else changes.runningFold(0L) { total, n -> total + n }.drop(1)
     val maxAbs = max(1L, values.maxOf { abs(it) }).toFloat()
+    val chartSummary = changes.mapIndexed { index, value ->
+        "${index + 1}: ${money(value)}"
+    }.joinToString(", ")
     var entered by remember(values, bars) { mutableStateOf(false) }
     LaunchedEffect(values, bars) { entered = true }
     val reveal by animateFloatAsState(if (entered) 1f else 0f, tween(650), label = "cash chart")
     val color = MaterialTheme.colorScheme.primary
     val axis = MaterialTheme.colorScheme.outlineVariant
     Canvas(modifier = Modifier.fillMaxWidth().height(154.dp)
-        .semantics { contentDescription = if (ar) "رسم التدفق النقدي اليومي" else "Daily cash flow chart" }) {
+        .semantics { contentDescription =
+            (if (ar) "التدفق النقدي اليومي، " else "Daily cash flow, ") + chartSummary }) {
         val mid = size.height / 2f
         drawLine(axis, Offset(0f, mid), Offset(size.width, mid), strokeWidth = 2.dp.toPx())
         if (bars) {
