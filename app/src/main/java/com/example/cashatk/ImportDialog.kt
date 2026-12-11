@@ -15,6 +15,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
@@ -55,8 +57,12 @@ fun ImportDialog(book: Book, ar: Boolean, close: () -> Unit, saved: () -> Unit) 
     var rows by remember { mutableStateOf<List<ReviewRow>>(emptyList()) }
     var receiptText by remember { mutableStateOf("") }
     var itemized by remember { mutableStateOf(false) }
+    var combinedReview by remember { mutableStateOf<List<ReviewRow>?>(null) }
+    var itemizedReview by remember { mutableStateOf<List<ReviewRow>?>(null) }
+    var showOriginal by remember { mutableStateOf(false) }
     var selectedOnly by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var cameraFile by rememberSaveable { mutableStateOf<File?>(null) }
@@ -100,9 +106,13 @@ fun ImportDialog(book: Book, ar: Boolean, close: () -> Unit, saved: () -> Unit) 
                         ImportKind.UNKNOWN -> error("Unsupported file format")
                     }
                 }
-                if (result.receipt != null) processReceipt(result.receipt, itemized)
+                if (result.receipt != null) {
+                    combinedReview = null; itemizedReview = null; showOriginal = false
+                    processReceipt(result.receipt, itemized)
+                }
                 else {
                     receiptText = ""
+                    combinedReview = null; itemizedReview = null; showOriginal = false
                     prepare(result.entries)
                 }
             } catch (e: Exception) {
@@ -117,7 +127,10 @@ fun ImportDialog(book: Book, ar: Boolean, close: () -> Unit, saved: () -> Unit) 
         if (!success || uri == null) { cameraFile?.delete(); cameraFile = null; return@rememberLauncherForActivityResult }
         scope.launch {
             busy = true
-            try { processReceipt(withContext(Dispatchers.IO) { ocrImage(context, uri) }, itemized) }
+            try {
+                combinedReview = null; itemizedReview = null; showOriginal = false
+                processReceipt(withContext(Dispatchers.IO) { ocrImage(context, uri) }, itemized)
+            }
             catch (e: Exception) { status = tr("Could not read photo", "تعذرت قراءة الصورة") }
             finally { cameraFile?.delete(); cameraFile = null; cameraUri = null }
             busy = false
@@ -127,6 +140,7 @@ fun ImportDialog(book: Book, ar: Boolean, close: () -> Unit, saved: () -> Unit) 
         if (busy) return
         scope.launch {
             busy = true
+            saving = true
             try {
                 val db = AppDatabase.getInstance(context)
                 val selected = rows.filter { it.include }.mapNotNull { row ->
@@ -138,6 +152,7 @@ fun ImportDialog(book: Book, ar: Boolean, close: () -> Unit, saved: () -> Unit) 
                 if (selected.size != rows.count { it.include }) {
                     status = tr("Fix selected dates, amounts, descriptions and categories before saving.", "صحح التواريخ والمبالغ والأوصاف والفئات المحددة قبل الحفظ.")
                     busy = false
+                    saving = false
                     return@launch
                 }
                 val count = withContext(Dispatchers.IO) { db.withTransaction {
@@ -164,12 +179,13 @@ fun ImportDialog(book: Book, ar: Boolean, close: () -> Unit, saved: () -> Unit) 
                 rows = emptyList()
             } catch (e: Exception) { status = tr("Could not save: ${e.message.orEmpty()}", "تعذر الحفظ: ${e.message.orEmpty()}") }
             busy = false
+            saving = false
         }
     }
-    Dialog(onDismissRequest = close) {
+    Dialog(onDismissRequest = { if (!saving) close() }) {
         Surface(shape = MaterialTheme.shapes.large) {
             Column(Modifier.fillMaxWidth().fillMaxHeight(.9f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row { Text(tr("Import entries", "استيراد المعاملات"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge); TextButton(onClick = close) { Text(tr("Close", "إغلاق")) } }
+                Row { Text(tr("Import entries", "استيراد المعاملات"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge); TextButton(onClick = close, enabled = !saving) { Text(tr("Close", "إغلاق")) } }
                 Text(tr("Files stay on your device. Review all amounts, dates and categories before saving.", "تبقى الملفات على جهازك. راجع المبالغ والتواريخ والفئات قبل الحفظ."), style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = {
@@ -186,13 +202,33 @@ fun ImportDialog(book: Book, ar: Boolean, close: () -> Unit, saved: () -> Unit) 
                     TextButton(onClick = { pickingReceipt = false; files.launch(arrayOf("text/*", "application/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, enabled = !busy) { Text("CSV/XLSX") }
                 }
                 AnimatedVisibility(receiptText.isNotEmpty()) {
-                    Row { Switch(checked = itemized, onCheckedChange = {
-                        itemized = it
-                        scope.launch { busy = true; try { processReceipt(receiptText, it) } finally { busy = false } }
-                    }, enabled = !busy); Spacer(Modifier.width(6.dp)); Text(tr("Itemize receipt", "تفصيل الإيصال")) }
+                    Column {
+                        Row { Switch(checked = itemized, onCheckedChange = { detailed ->
+                            if (itemized) itemizedReview = rows else combinedReview = rows
+                            itemized = detailed
+                            val cached = if (detailed) itemizedReview else combinedReview
+                            if (cached != null) rows = cached else scope.launch {
+                                busy = true
+                                try { processReceipt(receiptText, detailed) }
+                                finally { busy = false }
+                            }
+                        }, enabled = !busy); Spacer(Modifier.width(6.dp)); Text(tr("Itemize receipt", "تفصيل الإيصال")) }
+                        TextButton(onClick = { showOriginal = !showOriginal }) { Text(tr(if (showOriginal) "Hide original text" else "Show original text", if (showOriginal) "إخفاء النص الأصلي" else "عرض النص الأصلي")) }
+                        AnimatedVisibility(showOriginal) {
+                            SelectionContainer {
+                                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) {
+                                    Text(receiptText, Modifier.fillMaxWidth().heightIn(max = 170.dp).verticalScroll(rememberScrollState()).padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                if (rows.isEmpty() && !busy) Card(Modifier.fillMaxWidth()) {
+                    Text(if (status.isBlank()) tr("Choose a receipt photo, PDF, CSV, or XLSX file to start.", "اختر صورة إيصال أو ملف PDF أو CSV أو XLSX للبدء.")
+                         else tr("Nothing is selected. Try another file or check the original text.", "لا توجد معاملات محددة. جرّب ملفًا آخر أو راجع النص الأصلي."), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                }
                 if (rows.isNotEmpty()) {
                     val chosen = rows.count { it.include }
                     val duplicates = rows.count { it.duplicate }
