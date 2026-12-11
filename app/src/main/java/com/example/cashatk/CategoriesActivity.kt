@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,7 +44,8 @@ class CategoriesActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("appearance",0)
         setContent {
             val ar = prefs.getBoolean("ar",false)
-            MaterialTheme(colorScheme = themes.getValue(prefs.getString("theme","Folio")!!)) {
+            CompositionLocalProvider(LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            MaterialTheme(colorScheme = themes[prefs.getString("theme", "Folio")] ?: themes.getValue("Folio")) {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.systemBarsPadding().imePadding().padding(16.dp).verticalScroll(rememberScrollState())) {
                         TextButton({ finish() }) { Text(if(ar) "رجوع" else "‹ Back") }
@@ -52,6 +55,7 @@ class CategoriesActivity : AppCompatActivity() {
                         Spacer(Modifier.height(18.dp))
                         CategoryGrid(emptyList(), "", ar, manage = true, onSelect = {})
                     }
+                }
                 }
             }
         }
