@@ -14,6 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.example.cashatk.data.*
 import kotlinx.coroutines.*
 import java.security.MessageDigest
@@ -81,6 +86,16 @@ fun BankSettings(ar:Boolean) {
     val context=LocalContext.current
     val prefs=context.banks()
     var enabled by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.RECEIVE_SMS)==PackageManager.PERMISSION_GRANTED) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                enabled = context.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val request=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { enabled=it }
     var sender by remember { mutableStateOf("") }
     var senders by remember { mutableStateOf(prefs.all.mapValues { it.value==true }) }
@@ -101,12 +116,17 @@ fun BankSettings(ar:Boolean) {
     senders.forEach { (name,on) ->
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(name,Modifier.weight(1f))
-            Switch(on,{prefs.edit().putBoolean(name,it).apply();senders=senders+(name to it)})
+            Switch(on,{prefs.edit().putBoolean(name,it).apply();senders=senders+(name to it)},
+                modifier = Modifier.semantics { contentDescription = if (ar) "استيراد رسائل $name" else "Import messages from $name" })
             TextButton({prefs.edit().remove(name).apply();senders=senders-name}) { Text(if(ar) "حذف" else "Remove") }
         }
     }
     if(!enabled && senders.isNotEmpty()) {
         Text(if(ar) "الاستيراد متوقف حتى منح الإذن." else "Import is off until Android grants SMS access.")
+        TextButton(onClick = {
+            context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}")))
+        }) { Text(if (ar) "فتح إعدادات الأذونات" else "Open permission settings") }
         Button({request.launch(Manifest.permission.RECEIVE_SMS)}) { Text(if(ar) "السماح بالرسائل" else "Allow incoming SMS") }
     }
 }
