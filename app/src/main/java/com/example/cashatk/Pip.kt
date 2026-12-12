@@ -1,5 +1,6 @@
 package com.example.cashatk
 
+import android.app.DatePickerDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -8,6 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
@@ -29,6 +31,8 @@ import java.util.Date
 import com.example.cashatk.data.AppDatabase
 import com.example.cashatk.data.Transaction
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 
 private data class PipMessage(val question: String, val answer: String, val source: String)
 private fun tr(ar: Boolean, en: String, arabic: String) = if (ar) arabic else en
@@ -37,6 +41,12 @@ private fun tr(ar: Boolean, en: String, arabic: String) = if (ar) arabic else en
 fun AskPip(book: Book, ar: Boolean, reload: () -> Unit, importReceipt: () -> Unit, close: () -> Unit) {
     val dao = AppDatabase.getInstance(LocalContext.current).transactionDao()
     var draft by remember { mutableStateOf<Transaction?>(null) }
+    var draftAmount by remember { mutableStateOf("") }
+    var draftDescription by remember { mutableStateOf("") }
+    var draftCategory by remember { mutableIntStateOf(0) }
+    var draftDate by remember { mutableLongStateOf(0L) }
+    var draftError by remember { mutableStateOf("") }
+    var categoriesOpen by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf<Transaction?>(null) }
     var question by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -71,7 +81,19 @@ fun AskPip(book: Book, ar: Boolean, reload: () -> Unit, importReceipt: () -> Uni
         question = ""
         val proposed = pipDraft(q, book)
         if (proposed != null) {
+            draftAmount = money(proposed.piastres).replace(",", "")
+            draftDescription = proposed.description.orEmpty()
+            draftCategory = proposed.categoryId
+            draftDate = proposed.date
+            draftError = ""
             draft = proposed
+            return
+        }
+        if (transactionIntent(q)) {
+            messages.add(PipMessage(q, tr(ar,
+                "I couldn't identify one valid amount. Try “I spent 250 EGP on groceries”, then review the draft.",
+                "لم أتعرف على مبلغ واحد صالح. جرّب «دفعت ٢٥٠ جنيه على الطعام» ثم راجع المسودة."),
+                tr(ar, "Local", "محلي")))
             return
         }
         busy = true
@@ -177,31 +199,71 @@ fun AskPip(book: Book, ar: Boolean, reload: () -> Unit, importReceipt: () -> Uni
         }
     }
     draft?.let { row ->
-        AlertDialog(onDismissRequest={draft=null}, title={
+        AlertDialog(onDismissRequest={if(!busy) draft=null}, title={
             Text(if(row.type=="expense") tr(ar,"Add expense?","إضافة مصروف؟") else tr(ar,"Add income?","إضافة دخل؟"))
         }, text={
-            Column {
-                FitAmount("EGP "+money(row.piastres))
-                Text(book.category(row.categoryId)+" · "+DateFormat.getDateInstance().format(Date(row.date)))
-                Text(row.description.orEmpty())
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr(ar, "Review and correct this entry before saving.", "راجع البيانات وعدّلها قبل الحفظ."),
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(draftAmount, { draftAmount = it },
+                    label = { Text(tr(ar, "Amount (EGP)", "المبلغ (جنيه)")) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+                TextButton(onClick = { categoriesOpen = true }, enabled = !busy) {
+                    Text(tr(ar, "Category: ", "الفئة: ") + book.category(draftCategory) + " ▾")
+                }
+                DropdownMenu(expanded = categoriesOpen, onDismissRequest = { categoriesOpen = false }) {
+                    book.categories.forEach { category ->
+                        DropdownMenuItem(text = { Text(category.name) }, onClick = {
+                            draftCategory = category.id
+                            categoriesOpen = false
+                        })
+                    }
+                }
+                TextButton(enabled = !busy, onClick = {
+                    val cal = Calendar.getInstance().apply { timeInMillis = draftDate }
+                    DatePickerDialog(context, { _, year, month, day ->
+                        draftDate = Calendar.getInstance().apply {
+                            set(year, month, day, 12, 0, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                    }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                }) { Text(tr(ar, "Date: ", "التاريخ: ") + DateFormat.getDateInstance().format(Date(draftDate)) + " ▾") }
+                OutlinedTextField(draftDescription, { draftDescription = it.take(2000) },
+                    label = { Text(tr(ar, "Description", "الوصف")) },
+                    modifier = Modifier.fillMaxWidth(), enabled = !busy)
+                if (draftError.isNotBlank()) Text(draftError, color = MaterialTheme.colorScheme.error)
             }
-        },confirmButton={TextButton(onClick={
-            draft=null
+        },confirmButton={Button(enabled = !busy, onClick={
+            val amount = parseAmount(draftAmount)
+            if (amount == null || amount <= 0 || book.categories.none { it.id == draftCategory }) {
+                draftError = tr(ar, "Enter a valid amount and category.", "أدخل مبلغًا وفئة صالحين.")
+                return@Button
+            }
+            val updated = row.copy(amount = amount / 100.0, categoryId = draftCategory,
+                description = draftDescription.trim().ifEmpty { null }, date = draftDate)
+            draftError = ""
             busy=true
             scope.launch {
                 try {
-                    undo=row.copy(id=dao.insertTransaction(row).toInt())
-                    messages.add(PipMessage(row.description.orEmpty(),tr(ar,"Saved","تم الحفظ"),"Pip"))
+                    undo=updated.copy(id=dao.insertTransaction(updated).toInt())
+                    draft=null
+                    messages.add(PipMessage(updated.description.orEmpty(),tr(ar,"Saved","تم الحفظ"),"Pip"))
                     reload()
                 } catch (_:Exception) {
-                    messages.add(PipMessage("",tr(ar,"Could not save","تعذر الحفظ"),"Pip"))
+                    draftError=tr(ar,"Could not save. Try again.","تعذر الحفظ. حاول مرة أخرى.")
                 } finally { busy=false }
             }
         }) { Text(tr(ar,"Save","حفظ")) }},dismissButton={
-            TextButton({draft=null}) { Text(tr(ar,"Cancel","إلغاء")) }
+            TextButton(enabled = !busy, onClick = {draft=null}) { Text(tr(ar,"Cancel","إلغاء")) }
         })
     }
 }
+
+private fun transactionIntent(question: String): Boolean = Regex(
+    "^(i )?(received|earned|got paid|add income|spent|paid|bought|add expense|استلمت|قبضت|أضف دخل|دفعت|صرفت|اشتريت|أضف مصروف)",
+    RegexOption.IGNORE_CASE
+).containsMatchIn(question.trim())
 
 fun pipDraft(question:String, book:Book):Transaction? {
     val input=question.lowercase().replace('٫','.').map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
