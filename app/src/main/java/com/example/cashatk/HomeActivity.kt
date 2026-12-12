@@ -127,7 +127,7 @@ private fun Cashatk(refresh: Int, reload: () -> Unit) {
     }
     val titles = if (ar) listOf("الرئيسية","المعاملات","التحليل","التخطيط","حسابي")
         else listOf("Home","Transactions","Analytics","Planning","Profile")
-    val colors = themes.getValue(theme)
+    val colors = themes[theme] ?: themes.getValue("Folio")
     fun select(time: Long) {
         start = time
         prefs.edit().putLong("month", start).apply()
