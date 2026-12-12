@@ -1,6 +1,6 @@
 # Cashatk for Android
 
-Cashatk 2.2 uses Kotlin, Jetpack Compose and Room. Home, Transactions, Analytics, Planning and Profile share a bottom navigation bar. The main finance screens and category picker use Compose. Onboarding, the profile editor and device lock use Android XML layouts.
+Cashatk 2.3 uses Kotlin, Jetpack Compose and Room. Home, Transactions, Analytics, Planning and Profile share a bottom navigation bar. The main finance screens and category picker use Compose. Onboarding, the profile editor and device lock use Android XML layouts.
 
 Use the floating + button to record an expense or income, scan a receipt or import a statement. Tap an entry to edit it. Under Planning, manage budgets, savings goals and automatic entries. Repeats support every 1 to 365 days, weeks, months or years with an optional end date. A daily worker and an app-open check record due entries. Earlier transactions marked recurring need a schedule before automatic posting starts.
 
