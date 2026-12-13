@@ -19,6 +19,12 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE scheduleId = :scheduleId AND scheduledDay = :day LIMIT 1")
     suspend fun getScheduledTransaction(scheduleId: Int, day: String): Transaction?
 
+    @Query("SELECT * FROM transactions WHERE scheduleId = :scheduleId ORDER BY date DESC LIMIT 1")
+    suspend fun getLatestForSchedule(scheduleId: Int): Transaction?
+
+    @Query("UPDATE transactions SET recurring = 0, scheduleId = NULL, scheduledDay = NULL WHERE scheduleId = :scheduleId")
+    suspend fun clearScheduleLink(scheduleId: Int)
+
     @Query("SELECT * FROM transactions ORDER BY date DESC")
     suspend fun getAllTransactions(): List<Transaction>
 

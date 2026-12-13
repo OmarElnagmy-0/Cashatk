@@ -11,6 +11,9 @@ interface BudgetDao {
     @Query("SELECT * FROM budgets WHERE month = :month")
     suspend fun getBudgetsForMonth(month: String): List<Budget>
 
+    @Query("SELECT * FROM budgets")
+    suspend fun getAllBudgets(): List<Budget>
+
     @Insert
     suspend fun insertBudget(budget: Budget)
 

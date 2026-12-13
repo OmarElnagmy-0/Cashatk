@@ -1,4 +1,4 @@
-package com.example.cashatk
+package com.example.cashatk.utils
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -11,8 +11,7 @@ import android.os.Build
 import java.io.File
 import java.io.IOException
 
-/** Materialize provider streams once so cloud files can be reopened and seeked locally. */
-internal fun decodePhoto(context: Context, uri: Uri, maxSide: Int): Bitmap {
+fun decodePhoto(context: Context, uri: Uri, maxSide: Int): Bitmap {
     val file = File.createTempFile("photo-", ".tmp", context.cacheDir)
     try {
         val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Photo unavailable")
@@ -34,10 +33,12 @@ internal fun decodePhoto(context: Context, uri: Uri, maxSide: Int): Bitmap {
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val size = info.size
                 val scale = maxSide.toDouble() / maxOf(size.width, size.height)
-                if (scale < 1) decoder.setTargetSize(
-                    (size.width * scale).toInt().coerceAtLeast(1),
-                    (size.height * scale).toInt().coerceAtLeast(1)
-                )
+                if (scale < 1) {
+                    decoder.setTargetSize(
+                        (size.width * scale).toInt().coerceAtLeast(1),
+                        (size.height * scale).toInt().coerceAtLeast(1)
+                    )
+                }
             }
         }
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }

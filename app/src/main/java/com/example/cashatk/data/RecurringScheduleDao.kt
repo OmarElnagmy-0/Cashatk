@@ -14,6 +14,9 @@ interface RecurringScheduleDao {
     @Query("SELECT * FROM recurring_schedules WHERE active = 1 ORDER BY nextDay, id")
     suspend fun getActiveSchedules(): List<RecurringSchedule>
 
+    @Query("SELECT * FROM recurring_schedules WHERE id = :id LIMIT 1")
+    suspend fun getScheduleById(id: Int): RecurringSchedule?
+
     @Insert
     suspend fun insertSchedule(schedule: RecurringSchedule): Long
 
