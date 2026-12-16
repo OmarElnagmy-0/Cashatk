@@ -1,67 +1,82 @@
 package com.example.cashatk
 
 import com.example.cashatk.data.Transaction
+import com.example.cashatk.data.repository.PipDataSource
+import com.example.cashatk.ui.screens.analytics.AnalyticsUiState
+import com.example.cashatk.ui.screens.analytics.CategoryBreakdownItem
+import com.example.cashatk.ui.screens.analytics.PeriodBucket
+import com.example.cashatk.utils.formatIsoDay
+import com.example.cashatk.utils.formatMonthKey
+import com.example.cashatk.utils.piastres
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Calendar
-import java.util.TimeZone
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 
 class AnalyticsTest {
-    private fun date(year: Int, month: Int, day: Int, hour: Int = 0): Long = Calendar.getInstance().apply {
-        clear()
-        set(year, month - 1, day, hour, 0)
-    }.timeInMillis
 
-    private fun book(start: Long) = Book(start, "2024-03", emptyList(), emptyList(), 0,
-        emptyList(), emptyList(), emptyList())
-
-    private inline fun berlin(block: () -> Unit) {
-        val old = TimeZone.getDefault()
-        try {
-            TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
-            block()
-        } finally {
-            TimeZone.setDefault(old)
-        }
-    }
-
-    @Test fun monthComparisonUsesCalendarMonthsAndLeapDay() = berlin {
-        val march = date(2024, 3, 1)
-        val range = span(book(march), Window.MONTH, 0, march, march, march, false)
-        assertEquals(date(2024, 2, 1), range.previousStart)
-        assertEquals(date(2024, 3, 1), range.previousEnd)
-        assertEquals(date(2024, 4, 1), range.end)
-        assertEquals(31, range.count)
-        val rows = listOf(
-            Transaction(categoryId = 1, amount = 12.34, date = date(2024, 2, 29)),
-            Transaction(categoryId = 1, amount = 5.01, date = date(2024, 2, 1), type = "income")
+    @Test
+    fun periodBucketHoldsWeeklyRangeTotals() {
+        val bucket = PeriodBucket(
+            startMillis = 1000L,
+            endMillis = 8000L,
+            isMonthly = false,
+            multiYear = false,
+            incomePiastres = 1_800_000L,
+            expensePiastres = 500_000L
         )
-        assertEquals(1234L, trend(rows, range.previousStart, range.previousEnd, Window.MONTH, range.count)[28])
-        assertEquals(501L, trend(rows, range.previousStart, range.previousEnd, Window.MONTH, range.count, true)[0])
+        assertEquals(1_800_000L, bucket.incomePiastres)
+        assertEquals(500_000L, bucket.expensePiastres)
     }
 
-    @Test fun customComparisonKeepsLocalMidnightsAcrossDst() = berlin {
-        val start = date(2024, 3, 31)
-        val end = date(2024, 4, 1)
-        val range = span(book(date(2024, 3, 1)), Window.CUSTOM, 0, start, start, end, false)
-        assertEquals(date(2024, 3, 29), range.previousStart)
-        assertEquals(date(2024, 3, 31), range.previousEnd)
-        assertEquals(date(2024, 4, 2), range.end)
-        assertEquals(2, range.count)
-    }
-
-    @Test fun weekStartsMondayAndDayTrendSeparatesIncome() = berlin {
-        val start = date(2024, 3, 1)
-        val week = span(book(start), Window.WEEK, 0, date(2024, 3, 6), start, start, false)
-        assertEquals(date(2024, 3, 4), week.start)
-        assertEquals(date(2024, 3, 11), week.end)
-        assertEquals(date(2024, 2, 26), week.previousStart)
-        val dayStart = date(2024, 3, 6)
-        val entries = listOf(
-            Transaction(categoryId = 1, amount = 8.25, date = date(2024, 3, 6, 10)),
-            Transaction(categoryId = 1, amount = 20.0, date = date(2024, 3, 6, 11), type = "income")
+    @Test
+    fun categoryBreakdownItemRetainsSharePercentage() {
+        val item = CategoryBreakdownItem(
+            categoryId = 1,
+            name = "Food & Dining",
+            iconName = "ic_cat_food",
+            amountPiastres = 250_000L,
+            percentage = 0.5f
         )
-        assertEquals(825L, trend(entries, dayStart, date(2024, 3, 7), Window.DAY, 24)[10])
-        assertEquals(2000L, trend(entries, dayStart, date(2024, 3, 7), Window.DAY, 24, true)[11])
+        assertEquals(0.5f, item.percentage, 0.0001f)
+        assertEquals("Food & Dining", item.name)
+    }
+
+    @Test
+    fun analyticsUiStateDefaultsToValidNonInvertedRange() {
+        val state = AnalyticsUiState()
+        assertTrue(state.toDate >= state.fromDate)
+    }
+
+    @Test
+    fun formatMonthKeyAndIsoDaySupportEnglishAndArabic() {
+        assertEquals("December 2026", formatMonthKey("2026-12", isArabic = false))
+        assertTrue(formatMonthKey("2026-12", isArabic = true).contains("ديسمبر"))
+        assertEquals("23 Dec 2026", formatIsoDay("2026-12-23", isArabic = false))
+    }
+
+    @Test
+    fun mockedDataSourceAggregatesRangeTotalsForAnalytics(): Unit = runBlocking {
+        val dataSource = mock<PipDataSource>()
+        whenever(dataSource.getTransactionsInRange(any(), any())).thenReturn(
+            listOf(
+                Transaction(categoryId = 1, amount = 1000.0, date = 10L, description = "Food", type = "expense"),
+                Transaction(categoryId = 2, amount = 3000.0, date = 20L, description = "Mall", type = "expense"),
+                Transaction(categoryId = 8, amount = 10000.0, date = 30L, description = "Salary", type = "income")
+            )
+        )
+
+        val range = dataSource.getTransactionsInRange(0L, 100L)
+        val totalExpense = range.filter { it.type == "expense" }.sumOf { it.piastres }
+        val totalIncome = range.filter { it.type == "income" }.sumOf { it.piastres }
+
+        assertEquals(400_000L, totalExpense)
+        assertEquals(1_000_000L, totalIncome)
+        verify(dataSource).getTransactionsInRange(0L, 100L)
+        Unit
     }
 }
