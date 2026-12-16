@@ -1,4 +1,4 @@
-package com.example.cashatk
+package com.example.cashatk.data.parser
 
 import java.io.InputStream
 import java.text.SimpleDateFormat
@@ -214,7 +214,7 @@ fun parseReceipt(text: String, day: String, itemized: Boolean = false): List<Imp
     val detectedDay = lines.take(12).firstNotNullOfOrNull { line ->
         datePattern.find(line)?.value?.let(::normalizeDate)
     } ?: day
-    val amount = Regex("(?:EGP|ج\\.م|£)?\\s*([0-9٠-٩۰-۹][0-9٠-٩۰-۹,.٫٬]*)\\s*(?:EGP|ج\\.م)?$", RegexOption.IGNORE_CASE)
+    val amount = Regex("(?:EGP|ج\\.م|جم|£)?\\s*([0-9٠-٩۰-۹][0-9٠-٩۰-۹,.٫٬]*)\\s*(?:EGP|ج\\.م|جم)?$", RegexOption.IGNORE_CASE)
     val extracted = lines.mapNotNull { line ->
         if (datePattern.containsMatchIn(line)) return@mapNotNull null
         val match = amount.find(line) ?: return@mapNotNull null
@@ -222,8 +222,8 @@ fun parseReceipt(text: String, day: String, itemized: Boolean = false): List<Imp
         val name = line.substring(0, match.range.first).trim().trim(':', '-', '·').trim()
         if (name.none { it.isLetter() } || value <= 0) null else name to value
     }
-    val total = extracted.lastOrNull { (name, _) -> Regex("""(?:^|\s)(?:total|amount due|الإجمالي|الاجمالي)\b""", RegexOption.IGNORE_CASE).containsMatchIn(name) && !name.contains("sub total", true) }
-    val items = extracted.filterNot { (name, _) -> Regex("total|amount due|tax|vat|subtotal|change|cash paid|tendered|الإجمالي|الاجمالي|ضريبة", RegexOption.IGNORE_CASE).containsMatchIn(name) }
+    val total = extracted.lastOrNull { (name, _) -> Regex("""(?:^|\s)(?:total|amount due|الإجمالي|الاجمالي|المبلغ الكلي|المبلغ)\b""", RegexOption.IGNORE_CASE).containsMatchIn(name) && !name.contains("sub total", true) }
+    val items = extracted.filterNot { (name, _) -> Regex("total|amount due|tax|vat|subtotal|change|cash paid|tendered|الإجمالي|الاجمالي|المبلغ الكلي|ضريبة", RegexOption.IGNORE_CASE).containsMatchIn(name) }
         .take(30).map { (name, value) -> ImportRow(detectedDay, name.take(100), value) }
     if (itemized && items.isNotEmpty()) return items
     if (total != null) {
@@ -231,22 +231,37 @@ fun parseReceipt(text: String, day: String, itemized: Boolean = false): List<Imp
         val description = listOf(lines.first().take(35), details).filter { it.isNotBlank() }.joinToString(" · ")
         return listOf(ImportRow(detectedDay, description.take(100), total.second))
     }
-    return items
+    if (items.isNotEmpty()) return items
+    val standaloneDecimal = lines.mapNotNull { line ->
+        val m = Regex("""^([0-9٠-٩۰-۹]{1,3}(?:,[0-9٠-٩۰-۹]{3})+|[0-9٠-٩۰-۹]{1,7})\.[0-9٠-٩۰-۹]{2}$""").find(line)
+        m?.value?.let { parseAmount(it) }?.takeIf { it > 0L }
+    }.maxOrNull()
+    if (standaloneDecimal != null) {
+        val title = lines.firstOrNull { it.any { ch -> ch.isLetter() } }?.take(50) ?: "Receipt"
+        return listOf(ImportRow(detectedDay, title, standaloneDecimal))
+    }
+    return emptyList()
 }
 
 fun suggestCategory(description: String, categories: List<String>): String {
     val s = description.lowercase()
-    val hint = when {
-        Regex("coffee|cafe|قهوة|كافيه").containsMatchIn(s) -> "coffee"
-        Regex("market|grocery|groceries|food|restaurant|bread|milk|سوبر|بقال|مطعم|طعام").containsMatchIn(s) -> "food"
-        Regex("uber|taxi|fuel|metro|bus|مواصلات|بنزين").containsMatchIn(s) -> "transport"
-        Regex("rent|electric|water|internet|فاتورة|إيجار").containsMatchIn(s) -> "bills"
-        Regex("pharmacy|doctor|hospital|صيدلية|طبيب").containsMatchIn(s) -> "health"
-        Regex("salary|payroll|مرتب|راتب").containsMatchIn(s) -> "salary"
-        else -> "general"
+    val hints = when {
+        Regex("coffee|cafe|starbucks|costa|drink|drinks|tea|juice|قهوة|كافيه|ستاربكس|مشروب|عصير").containsMatchIn(s) -> listOf("coffee", "food")
+        Regex("market|grocery|groceries|food|restaurant|bread|milk|fruit|fruits|lunch|dinner|breakfast|burger|pizza|kfc|mcdonald|سوبر|بقال|مطعم|طعام|أكل|اكل|فواكه|فاكهة|خضار|غدا|عشا|فطار").containsMatchIn(s) -> listOf("food")
+        Regex("mall|shop|shopping|clothes|shirt|shoes|amazon|noon|carrefour|zara|store|مول|تسوق|ملابس|هدوم|كارفور|أمازون|نون|شراء").containsMatchIn(s) -> listOf("shopping")
+        Regex("uber|careem|taxi|fuel|gas|metro|bus|train|ride|transport|مواصلات|بنزين|أوبر|اوبر|كريم|تاكسي|مترو|أتوبيس").containsMatchIn(s) -> listOf("transport")
+        Regex("rent|electric|electricity|water|internet|wifi|bill|bills|vodafone|orange|etisalat|we|فاتورة|فواتير|إيجار|ايجار|كهرباء|مياه|نت|إنترنت|انترنت").containsMatchIn(s) -> listOf("bills")
+        Regex("cinema|movie|netflix|spotify|game|gaming|trip|travel|hotel|flight|سينما|فيلم|ترفيه|سفر|رحلة|ألعاب|العاب|خروجة").containsMatchIn(s) -> listOf("entertainment", "travel")
+        Regex("pharmacy|doctor|hospital|clinic|medicine|dentist|health|gym|صيدلية|طبيب|دكتور|مستشفى|دواء|علاج|صحة").containsMatchIn(s) -> listOf("health")
+        Regex("university|college|school|tuition|course|book|books|education|جامعة|كلية|مدرسة|مصاريف|مصروفات|كورس|كتاب|كتب|تعليم").containsMatchIn(s) -> listOf("education")
+        Regex("salary|payroll|bonus|freelance|income|مرتب|راتب|مكافأة|دخل|قبض").containsMatchIn(s) -> listOf("salary")
+        else -> listOf("general")
     }
-    return categories.firstOrNull { it.lowercase().contains(hint) }
-        ?: categories.firstOrNull { it.lowercase().contains("general") || it.lowercase().contains("other") }
+    for (hint in hints) {
+        val hit = categories.firstOrNull { it.lowercase().contains(hint) }
+        if (hit != null) return hit
+    }
+    return categories.firstOrNull { it.lowercase().contains("general") || it.lowercase().contains("other") }
         ?: categories.firstOrNull() ?: "General / Other"
 }
 
