@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.example.cashatk.ui.components.LiquidBackground
 import com.example.cashatk.ui.components.LiquidGlassCard
 import com.example.cashatk.ui.components.LiquidPrimaryButton
+import com.example.cashatk.ui.components.PipActivity
 import com.example.cashatk.ui.components.PipMascot
 import com.example.cashatk.ui.theme.ExpenseRed
 import com.example.cashatk.ui.theme.LiquidBlue
@@ -62,7 +63,15 @@ fun OnboardingNameScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.height(32.dp))
-            PipMascot(mood = 1, size = 84)
+            PipMascot(
+                mood = if (showError) 2 else 1,
+                size = 144,
+                activity = when {
+                    showError -> PipActivity.Alert
+                    firstName.isNotBlank() -> PipActivity.Listening
+                    else -> PipActivity.Welcome
+                }
+            )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "Welcome to Cashatk.",

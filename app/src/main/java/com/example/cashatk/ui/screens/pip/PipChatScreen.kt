@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,6 +53,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.cashatk.data.Transaction
 import com.example.cashatk.sms.PendingBankSms
 import com.example.cashatk.ui.components.LiquidBackground
+import com.example.cashatk.ui.components.PipActivity
 import com.example.cashatk.ui.components.PipMascot
 import com.example.cashatk.ui.theme.ExpenseRed
 import com.example.cashatk.ui.theme.ExpenseTint
@@ -120,7 +120,18 @@ fun PipChatScreen(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    PipMascot(mood = state.mood, size = 40)
+                    PipMascot(
+                        mood = state.mood,
+                        size = 64,
+                        isArabic = isArabic,
+                        activity = when {
+                            state.busy -> PipActivity.Thinking
+                            input.isNotBlank() -> PipActivity.Listening
+                            state.messages.lastOrNull()?.createdTransaction != null -> PipActivity.Celebrate
+                            else -> PipActivity.Idle
+                        },
+                        reactionKey = state.messages.lastOrNull()?.id
+                    )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = if (isArabic) "بيب" else "Pip",
@@ -183,13 +194,18 @@ fun PipChatScreen(
 
                 if (state.busy) {
                     item {
-                        CircularProgressIndicator(
-                            color = LiquidBlue,
-                            modifier = Modifier
-                                .padding(8.dp)
-                                .size(24.dp),
-                            strokeWidth = 2.5.dp
-                        )
+                        Row(
+                            modifier = Modifier.padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PipMascot(mood = 1, size = 56, activity = PipActivity.Thinking, interactive = false, isArabic = isArabic)
+                            Text(
+                                text = if (isArabic) "بيب بيفكر..." else "Pip is thinking…",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 }
             }

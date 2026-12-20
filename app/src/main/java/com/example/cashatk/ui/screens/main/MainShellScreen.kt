@@ -147,6 +147,7 @@ fun MainShellScreen(
 
             FloatingPipButton(
                 tabIndex = state.selectedTab,
+                isArabic = state.isArabic,
                 mood = if (state.netCashPiastres < 0) 3 else 1,
                 hasPendingAlert = state.hasPendingSmsAlert,
                 onClick = onOpenPipChat,

@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cashatk.ui.components.LiquidBackground
+import com.example.cashatk.ui.components.PipActivity
 import com.example.cashatk.ui.components.PipMascot
 import com.example.cashatk.ui.theme.TextPrimary
 import com.example.cashatk.ui.theme.TextSecondary
@@ -64,7 +65,7 @@ fun SplashScreen(
                     .scale(scale.value)
                     .alpha(alpha.value)
             ) {
-                PipMascot(mood = 1, size = 96)
+                PipMascot(mood = 1, size = 136, activity = PipActivity.Welcome)
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = "Cashatk.",
