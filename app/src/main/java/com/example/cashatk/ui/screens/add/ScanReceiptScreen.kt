@@ -1,7 +1,11 @@
 package com.example.cashatk.ui.screens.add
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +48,9 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.cashatk.BuildConfig
 import com.example.cashatk.ai.PipAgent
+import com.example.cashatk.data.parser.ImportKind
 import com.example.cashatk.data.parser.ImportRow
+import com.example.cashatk.data.parser.detectImportKind
 import com.example.cashatk.data.parser.parseCsv
 import com.example.cashatk.data.parser.parseReceipt
 import com.example.cashatk.data.parser.parseXlsx
@@ -91,6 +97,66 @@ fun ScanReceiptScreen(
     var statusError by remember { mutableStateOf<String?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
 
+    suspend fun extractRowsFromBitmap(bitmap: Bitmap, today: String): List<ImportRow> {
+        val jpegBytes = withContext(Dispatchers.IO) {
+            ByteArrayOutputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                out.toByteArray()
+            }
+        }
+        val aiRows = runCatching {
+            PipAgent(CashatkRepository(context)).parseReceiptImage(
+                jpegBytes = jpegBytes,
+                apiKey = BuildConfig.GEMINI_API_KEY,
+                todayIso = today
+            )
+        }.getOrDefault(emptyList())
+        if (aiRows.isNotEmpty()) return aiRows
+        val text = runCatching { recognizeText(bitmap) }.getOrDefault("")
+        return parseReceipt(text, today)
+    }
+
+    suspend fun extractRowsFromPdf(bytes: ByteArray, today: String): List<ImportRow> {
+        val tempFile = withContext(Dispatchers.IO) {
+            File(context.cacheDir, "import-${System.currentTimeMillis()}.pdf").apply {
+                writeBytes(bytes)
+            }
+        }
+        val collected = mutableListOf<ImportRow>()
+        try {
+            val pages = withContext(Dispatchers.IO) {
+                val bitmaps = mutableListOf<Bitmap>()
+                ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    PdfRenderer(pfd).use { renderer ->
+                        val maxPages = minOf(renderer.pageCount, 5)
+                        for (index in 0 until maxPages) {
+                            renderer.openPage(index).use { page ->
+                                val scale = minOf(1400f / maxOf(page.width, page.height, 1), 2.5f).coerceAtLeast(1f)
+                                val w = (page.width * scale).toInt().coerceAtLeast(1)
+                                val h = (page.height * scale).toInt().coerceAtLeast(1)
+                                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                                Canvas(bmp).drawColor(Color.WHITE)
+                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                bitmaps.add(bmp)
+                            }
+                        }
+                    }
+                }
+                bitmaps
+            }
+            for (bmp in pages) {
+                try {
+                    collected.addAll(extractRowsFromBitmap(bmp, today))
+                } finally {
+                    bmp.recycle()
+                }
+            }
+        } finally {
+            tempFile.delete()
+        }
+        return collected
+    }
+
     fun processImageUri(uri: Uri) {
         busy = true
         statusError = null
@@ -98,26 +164,7 @@ fun ScanReceiptScreen(
             try {
                 val bitmap = withContext(Dispatchers.IO) { decodePhoto(context, uri, 1280) }
                 val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                val jpegBytes = withContext(Dispatchers.IO) {
-                    ByteArrayOutputStream().use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                        out.toByteArray()
-                    }
-                }
-                val aiRows = runCatching {
-                    PipAgent(CashatkRepository(context)).parseReceiptImage(
-                        jpegBytes = jpegBytes,
-                        apiKey = BuildConfig.GEMINI_API_KEY,
-                        todayIso = today
-                    )
-                }.getOrDefault(emptyList())
-
-                val finalRows = if (aiRows.isNotEmpty()) {
-                    aiRows
-                } else {
-                    val text = runCatching { recognizeText(bitmap) }.getOrDefault("")
-                    parseReceipt(text, today)
-                }
+                val finalRows = extractRowsFromBitmap(bitmap, today)
 
                 parsedRows.clear()
                 if (finalRows.isNotEmpty()) {
@@ -150,23 +197,24 @@ fun ScanReceiptScreen(
             try {
                 val mime = context.contentResolver.getType(uri).orEmpty()
                 val uriStr = uri.toString()
-                val rows = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        val bytes = stream.readBytes()
-                        val isZipXlsx = bytes.size >= 4 &&
-                            bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() &&
-                            bytes[2] == 0x03.toByte() && bytes[3] == 0x04.toByte()
-                        if (isZipXlsx || mime.contains("spreadsheet") || uriStr.endsWith(".xlsx", true)) {
-                            parseXlsx(bytes.inputStream())
-                        } else {
-                            parseCsv(String(bytes, Charsets.UTF_8))
-                        }
-                    }.orEmpty()
+                val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                val bytes = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                } ?: ByteArray(0)
+                val kind = detectImportKind(uriStr, mime, bytes.copyOfRange(0, minOf(bytes.size, 16)))
+                val rows = when (kind) {
+                    ImportKind.PDF -> extractRowsFromPdf(bytes, today)
+                    ImportKind.XLSX -> withContext(Dispatchers.IO) { parseXlsx(bytes.inputStream()) }
+                    ImportKind.IMAGE -> {
+                        val bmp = withContext(Dispatchers.IO) { decodePhoto(context, uri, 1280) }
+                        extractRowsFromBitmap(bmp, today)
+                    }
+                    else -> withContext(Dispatchers.IO) { parseCsv(String(bytes, Charsets.UTF_8)) }
                 }
                 parsedRows.clear()
                 parsedRows.addAll(rows)
                 if (rows.isEmpty()) {
-                    statusError = if (isArabic) "لم يتم العثور على معاملات في الملف (يدعم CSV / XLSX)" else "No transactions found in file (supports CSV / XLSX)"
+                    statusError = if (isArabic) "لم يتم العثور على معاملات في الملف (يدعم PDF / CSV / XLSX)" else "No transactions found in file (supports PDF / CSV / XLSX)"
                 }
             } catch (_: Exception) {
                 statusError = if (isArabic) "تعذر قراءة الملف" else "Could not read file"
@@ -245,7 +293,7 @@ fun ScanReceiptScreen(
                             CategoryIconBadge(icon = Icons.Rounded.Description)
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = if (isArabic) "استيراد ملف CSV / XLSX" else "Import CSV / XLSX File",
+                                text = if (isArabic) "استيراد ملف PDF / CSV / XLSX" else "Import PDF / CSV / XLSX File",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary
