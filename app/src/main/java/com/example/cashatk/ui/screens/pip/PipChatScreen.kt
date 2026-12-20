@@ -1,5 +1,14 @@
 package com.example.cashatk.ui.screens.pip
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +38,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +47,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,13 +58,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.cashatk.data.Transaction
 import com.example.cashatk.sms.PendingBankSms
 import com.example.cashatk.ui.components.LiquidBackground
+import com.example.cashatk.ui.components.LiquidTopBanner
 import com.example.cashatk.ui.components.PipActivity
 import com.example.cashatk.ui.components.PipMascot
 import com.example.cashatk.ui.theme.ExpenseRed
@@ -77,8 +92,142 @@ fun PipChatScreen(
     viewModel: PipChatViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     var input by remember { mutableStateOf("") }
+    var isListening by remember { mutableStateOf(false) }
+    var voiceError by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
+    val speechRecognizer = remember {
+        if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            SpeechRecognizer.createSpeechRecognizer(context)
+        } else {
+            null
+        }
+    }
+
+    DisposableEffect(speechRecognizer) {
+        onDispose {
+            runCatching {
+                speechRecognizer?.cancel()
+                speechRecognizer?.destroy()
+            }
+        }
+    }
+
+    fun startVoiceInput() {
+        val recognizer = speechRecognizer
+        if (recognizer == null) {
+            voiceError = if (isArabic) {
+                "التعرف على الصوت غير متاح على هذا الجهاز"
+            } else {
+                "Voice recognition is not available on this device"
+            }
+            return
+        }
+        voiceError = null
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                isListening = true
+            }
+
+            override fun onBeginningOfSpeech() {}
+
+            override fun onRmsChanged(rmsdB: Float) {}
+
+            override fun onBufferReceived(buffer: ByteArray?) {}
+
+            override fun onEndOfSpeech() {
+                isListening = false
+            }
+
+            override fun onError(error: Int) {
+                isListening = false
+                if (error == SpeechRecognizer.ERROR_CLIENT) return
+                voiceError = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                        if (isArabic) "لم يتم سماع صوت واضح، حاول مرة أخرى" else "No speech detected, try again"
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                        if (isArabic) "تحقق من اتصال الإنترنت للتعرف على الصوت" else "Check your internet connection for voice input"
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                        if (isArabic) "يرجى السماح بصلاحية الميكروفون" else "Microphone permission is required"
+                    else ->
+                        if (isArabic) "تعذر التعرف على الصوت، حاول مرة أخرى" else "Could not recognize speech, try again"
+                }
+            }
+
+            override fun onResults(results: Bundle?) {
+                isListening = false
+                val spoken = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                if (!spoken.isNullOrEmpty()) {
+                    input = spoken.take(500)
+                }
+            }
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                if (!partial.isNullOrEmpty()) {
+                    input = partial.take(500)
+                }
+            }
+
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val lang = if (isArabic) "ar-EG" else "en-US"
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        }
+        runCatching {
+            isListening = true
+            recognizer.startListening(intent)
+        }.onFailure {
+            isListening = false
+            voiceError = if (isArabic) "تعذر تشغيل الميكروفون" else "Could not start voice recognition"
+        }
+    }
+
+    fun stopVoiceInput() {
+        isListening = false
+        runCatching { speechRecognizer?.stopListening() }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startVoiceInput()
+        } else {
+            voiceError = if (isArabic) {
+                "يرجى السماح بصلاحية الميكروفون للتحدث"
+            } else {
+                "Microphone permission is required for voice input"
+            }
+        }
+    }
+
+    fun toggleVoiceInput() {
+        if (isListening) {
+            stopVoiceInput()
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startVoiceInput()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.refreshPendingSms()
@@ -91,13 +240,14 @@ fun PipChatScreen(
     }
 
     LiquidBackground {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -126,7 +276,7 @@ fun PipChatScreen(
                         isArabic = isArabic,
                         activity = when {
                             state.busy -> PipActivity.Thinking
-                            input.isNotBlank() -> PipActivity.Listening
+                            isListening || input.isNotBlank() -> PipActivity.Listening
                             state.messages.lastOrNull()?.createdTransaction != null -> PipActivity.Celebrate
                             else -> PipActivity.Idle
                         },
@@ -262,8 +412,12 @@ fun PipChatScreen(
                         onValueChange = { input = it.take(500) },
                         placeholder = {
                             Text(
-                                text = if (isArabic) "ابعت رسالة لـ بيب..." else "Message Pip...",
-                                color = TextSecondary,
+                                text = when {
+                                    isListening -> if (isArabic) "جارٍ الاستماع..." else "Listening..."
+                                    isArabic -> "ابعت رسالة لـ بيب..."
+                                    else -> "Message Pip..."
+                                },
+                                color = if (isListening) ExpenseRed else TextSecondary,
                                 fontSize = 14.sp
                             )
                         },
@@ -278,10 +432,27 @@ fun PipChatScreen(
                     )
                     Box(
                         modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(if (isListening) ExpenseRed else SurfaceSubtle)
+                            .clickable(enabled = !state.busy) { toggleVoiceInput() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                            contentDescription = null,
+                            tint = if (isListening) Color.White else LiquidBlue,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
                             .background(LiquidPrimaryBrush)
                             .clickable(enabled = input.isNotBlank() && !state.busy) {
+                                if (isListening) stopVoiceInput()
                                 val text = input
                                 input = ""
                                 viewModel.sendMessage(text, isArabic, onStateChanged)
@@ -297,6 +468,12 @@ fun PipChatScreen(
                     }
                 }
             }
+            }
+            LiquidTopBanner(
+                message = voiceError,
+                onDismiss = { voiceError = null },
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
     }
 }
